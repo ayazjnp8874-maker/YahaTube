@@ -1,4 +1,6 @@
+
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+
 import {
   getAuth,
   createUserWithEmailAndPassword,
@@ -6,21 +8,40 @@ import {
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
 import {
   getFirestore,
   collection,
   getDocs,
   query,
   where,
-  orderBy
+  orderBy,
+  addDoc,
+  serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { firebaseConfig } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+const supabase = createClient(
+  "https://vyecfnmbcwlahuampgqp.supabase.co",
+  "sb_publishable_Tk7uaC7ePRemhI7fg-_hTA_lVZ-074N",
+  {
+    accessToken: async () => {
+      if (!auth.currentUser) {
+        throw new Error("पहले Login करें।");
+      }
+      return await auth.currentUser.getIdToken();
+    }
+  }
+);
+
 const $ = id => document.getElementById(id);
+
 let currentUser = null;
 let allVideos = [];
 let filter = "all";
@@ -28,9 +49,14 @@ let filter = "all";
 onAuthStateChanged(auth, user => {
   currentUser = user;
   $("logout").hidden = !user;
+  $("upload").disabled = !user;
+  $("videoFile").disabled = !user;
+  $("videoTitle").disabled = !user;
+
   $("status").textContent = user
     ? `लॉगिन: ${user.email}`
-    : "YahaTube में आपका स्वागत है।";
+    : "वीडियो अपलोड करने के लिए Login करें।";
+
   render();
 });
 
@@ -61,11 +87,79 @@ $("login").onclick = async () => {
 
 $("logout").onclick = () => signOut(auth);
 
-$("upload").disabled = true;
-$("videoFile").disabled = true;
-$("videoTitle").disabled = true;
-$("status").textContent =
-  "वीडियो अपलोड सुविधा अगले चरण में जोड़ी जाएगी।";
+$("upload").onclick = async () => {
+  const file = $("videoFile").files[0];
+  const title = $("videoTitle").value.trim();
+
+  if (!currentUser) {
+    alert("पहले Login करें।");
+    return;
+  }
+
+  if (!title || !file) {
+    alert("वीडियो का नाम और वीडियो फ़ाइल चुनें।");
+    return;
+  }
+
+  if (!file.type.startsWith("video/")) {
+    alert("कृपया वीडियो फ़ाइल चुनें।");
+    return;
+  }
+
+  if (file.size > 50 * 1024 * 1024) {
+    alert("वीडियो 50 MB से छोटा होना चाहिए।");
+    return;
+  }
+
+  $("upload").disabled = true;
+  $("progress").value = 10;
+  $("status").textContent = "वीडियो अपलोड हो रहा है...";
+
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const path = `${currentUser.uid}/${Date.now()}-${safeName}`;
+
+  try {
+    const { error: uploadError } = await supabase
+      .storage
+      .from("videos")
+      .upload(path, file, {
+        contentType: file.type,
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    $("progress").value = 80;
+
+    const { data } = supabase
+      .storage
+      .from("videos")
+      .getPublicUrl(path);
+
+    await addDoc(collection(db, "videos"), {
+      title,
+      url: data.publicUrl,
+      ownerUid: currentUser.uid,
+      ownerEmail: currentUser.email || "",
+      published: true,
+      createdAt: serverTimestamp()
+    });
+
+    $("progress").value = 100;
+    $("status").textContent = "वीडियो सफलतापूर्वक अपलोड हो गया!";
+    $("videoTitle").value = "";
+    $("videoFile").value = "";
+
+    await loadVideos();
+    alert("YahaTube पर आपका वीडियो अपलोड हो गया!");
+
+  } catch (e) {
+    $("status").textContent = "Upload Error: " + e.message;
+    alert("अपलोड नहीं हुआ: " + e.message);
+  } finally {
+    $("upload").disabled = !currentUser;
+  }
+};
 
 async function loadVideos() {
   try {
@@ -80,10 +174,10 @@ async function loadVideos() {
       id: d.id,
       ...d.data()
     }));
+
     render();
   } catch (e) {
-    $("videos").textContent =
-      "वीडियो लोड नहीं हुए: " + e.message;
+    $("videos").textContent = "वीडियो लोड नहीं हुए: " + e.message;
   }
 }
 
