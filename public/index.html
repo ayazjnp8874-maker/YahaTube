@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111827"><title>YahaTube</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><a class="brand" href="#">▶ YahaTube</a><input id="search" placeholder="वीडियो खोजें..." aria-label="वीडियो खोजें"><div class="auth"><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password"><button id="signup">Sign up</button><button id="login">Login</button><button id="logout" hidden>Logout</button></div></header>
+<main><nav><button data-filter="all">Home</button><button data-filter="shorts">Shorts</button><button data-filter="mine">My videos</button></nav>
+<section class="upload"><h2>अपना वीडियो अपलोड करें</h2><input id="videoTitle" placeholder="वीडियो का नाम"><input id="videoFile" type="file" accept="video/*"><button id="upload">Upload video</button><progress id="progress" value="0" max="100"></progress><p id="status">अपलोड करने के लिए पहले Login करें।</p></section>
+<h2 id="sectionTitle">नए वीडियो</h2><section id="videos" class="videos"></section></main><script type="module" src="app.js"></script></body></html>
